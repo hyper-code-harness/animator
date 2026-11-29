@@ -1,0 +1,12 @@
+{
+  "name": "animator",
+  "version": "0.1.0",
+  "type": "module",
+  "procs": {
+    "src": "src",
+    "label": "Animator",
+    "icon": "ph-film-slate",
+    "optional": true,
+    "description": "Write SVG cartoons in TypeScript — heroes, sets and *.anime.ts scenes — play them on the canvas and render them to MP4 video."
+  }
+}
