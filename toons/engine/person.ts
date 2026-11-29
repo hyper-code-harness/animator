@@ -22,7 +22,8 @@ const MOUTH: Record<Mood, string> = {
 
 export class Person implements Actor {
     st: Stage; look: Required<Pick<Look, "skin" | "hair" | "hairStyle" | "shirt" | "pants" | "scale">> & Look;
-    x: number; k: number; facing = 1; mode: "idle" | "walk" | "wave" | "type" | "reach" = "idle";
+    x: number; k: number; facing = 1; mode: "idle" | "walk" | "wave" | "type" | "reach" | "kick" = "idle";
+    kickLeg = 0; lift = 0; tilt = 0;
     t: number; arm = 0.1; typeArm = 0; held: Prop | null = null; mood: Mood = "smile"; talking = false;
     g: SVGElement; armBack: Part; armFront: Part; legL: Part; legR: Part; torso: Part; head: Part;
     eyes: SVGElement; brows: SVGElement; mouth: SVGElement; bubble: SVGElement;
@@ -102,6 +103,8 @@ export class Person implements Actor {
         if (s === "long") el("path", { d: "M18 -10Q8 -6 2 -14", fill: c }, h);
     }
 
+    // move the figure to another stage layer (e.g. "behind" to sit in a car)
+    layer(name: Layer) { this.st.layer[name].appendChild(this.g); }
     bounds() { const k = this.k; return { x: this.x - 34 * k, y: this.st.floor - 200 * k, w: 68 * k, h: 200 * k }; }
     face() { const k = this.k; return { x: this.x - 26 * k, y: this.st.floor - 168 * k, w: 52 * k, h: 50 * k }; }
 
@@ -126,6 +129,27 @@ export class Person implements Actor {
         await wait(ms);
         this.talking = false; b.setAttribute("visibility", "hidden"); this.mouth.setAttribute("d", MOUTH[this.mood]);
     }
+    // swing the front leg forward and back (a kick); resolves at the moment of contact
+    async kick(ms = 420) {
+        this.mode = "kick";
+        await tween(this, { kickLeg: -0.5 }, ms * 0.45, ease.inOut);
+        await tween(this, { kickLeg: 1.1 }, ms * 0.25, ease.out);
+        tween(this, { kickLeg: 0 }, ms * 0.6, ease.inOut).then(() => { if (this.mode === "kick") this.mode = "idle"; });
+    }
+    // jump up and land
+    async jump(height = 40, ms = 600) {
+        await tween(this, { lift: height }, ms / 2, ease.out);
+        await tween(this, { lift: 0 }, ms / 2, (t: number) => t * t);
+    }
+    // goalkeeper dive towards x: the body tilts and flies sideways, then lies on the ground
+    async dive(x: number, ms = 500) {
+        const dir = x >= this.x ? 1 : -1;
+        this.mode = "reach"; this.arm = Math.PI - 0.4;
+        await Promise.all([tween(this, { x, tilt: 75 * dir, lift: 30 }, ms * 0.6, ease.out)]);
+        await tween(this, { lift: 0 }, ms * 0.4, (t: number) => t * t);
+    }
+    // stand up after a dive
+    async getUp(ms = 500) { await tween(this, { tilt: 0, arm: 0.1 }, ms); this.mode = "idle"; }
     async wave(ms = 1300) { const m = this.mode; this.mode = "wave"; await wait(ms); this.mode = m === "wave" ? "idle" : m; this.arm = 0.1; }
     startTyping(x: number, y: number) { this.mode = "type"; this.typeArm = this.angleTo(x, y); }
     stopTyping() { this.mode = "idle"; this.arm = 0.1; }
@@ -160,16 +184,17 @@ export class Person implements Actor {
         if (this.mode === "wave") this.arm = Math.PI - 0.5 + s(t * 14) * 0.45;
         if (this.mode === "type") { this.arm = this.typeArm + s(t * 27) * 0.06; armB = this.typeArm - 0.2 + s(t * 23 + 1) * 0.06; bob = s(t * 2.5) * 0.8; }
         if (this.mode === "reach") bob = s(t * 2.5) * 0.8;
+        if (this.mode === "kick") { leg = this.kickLeg; armB = -this.kickLeg * 0.5; }
         const rot = (p: Part, a: number, dy = 0) => p.setAttribute("transform", `translate(${p.px} ${p.py + dy}) rotate(${deg(a)})`);
-        rot(this.legL, leg); rot(this.legR, -leg); rot(this.armBack, armB, bob); rot(this.armFront, this.arm, bob);
+        rot(this.legL, this.mode === "kick" ? 0 : leg); rot(this.legR, this.mode === "kick" ? -leg : -leg); rot(this.armBack, armB, bob); rot(this.armFront, this.arm, bob);
         rot(this.torso, 0, bob); rot(this.head, this.talking ? s(t * 9) * 0.03 : 0, bob);
         this.eyes.setAttribute("transform", `scale(1 ${t % 3.4 < 0.12 ? 0.15 : 1})`);
         if (this.talking) this.mouth.setAttribute("d", s(t * 22) > 0 ? MOUTH.open : MOUTH[this.mood]);
         this.brows.setAttribute("transform", this.mood === "sad" ? "translate(0 -1) rotate(-12 4 -7)" : "");
-        this.g.setAttribute("transform", `translate(${this.x} ${this.st.floor}) scale(${this.facing * k} ${k})`);
+        this.g.setAttribute("transform", `translate(${this.x} ${this.st.floor - this.lift}) rotate(${this.tilt}) scale(${this.facing * k} ${k})`);
         if (this.held) { const h = this.handPos(); this.held.x = h.x + this.facing * 4 * k; this.held.y = h.y - 6 * k; this.held.angle = 0; }
         const z = this.st.cam.w / this.st.W;
-        this.bubble.setAttribute("transform", `translate(${this.x} ${this.st.floor - 172 * k + bob}) scale(${z})`);
+        this.bubble.setAttribute("transform", `translate(${this.x} ${this.st.floor - 172 * k + bob - this.lift}) scale(${z})`);
     }
 }
 

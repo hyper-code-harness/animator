@@ -36,7 +36,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         error = String(e?.message ?? e);
         if (e?.errors) error += "\n" + e.errors.map((x: any) => String(x.message ?? x)).join("\n");
     }
-    const title = (error ? null : /title:\s*['"]([^'"]+)['"]/.exec(await Bun.file(f.path).text())?.[1]) ?? f.name;
+    const title = (error ? null : /title:\s*(?:"([^"]+)"|'((?:[^'\\]|\\.)+)'|`([^`]+)`)/.exec(await Bun.file(f.path).text())?.slice(1).find(Boolean)?.replace(/\\'/g, "'")) ?? f.name;
     const esc = (s: string) => Bun.escapeHTML(s);
     const css = opts.record
         ? `html,body{margin:0;overflow:hidden;background:#000}svg#stage{display:block;width:960px;height:540px;background:#e6f0f1}`
@@ -44,14 +44,14 @@ export default async function (ctx: Context, _session: Session | null, opts: {
 body{display:flex;flex-direction:column;align-items:center;justify-content:center}
 svg#stage{width:min(100vw - 24px,(100vh - 40px)*16/9);height:auto;aspect-ratio:16/9;border-radius:10px;box-shadow:0 2px 12px #0002;background:#e6f0f1;cursor:pointer}
 #hint{color:#7a7f9c;margin:6px;font-size:12px}`;
-    const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${esc(title)}</title>
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>${css}
 svg#stage{font-family:-apple-system,"Segoe UI",sans-serif}
 #error{white-space:pre-wrap;color:#b00020;background:#fff0f0;border:1px solid #f3c2c2;border-radius:8px;padding:10px 14px;max-width:900px;font:12px ui-monospace,monospace}</style>
 </head><body${opts.record ? " data-record" : ""}>
 <pre id="error"${error ? "" : " hidden"}>${error ? esc(error) : ""}</pre>
 <svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg>
-${opts.record ? "" : `<div id="hint">клик по сцене — сначала</div>`}
+${opts.record ? "" : `<div id="hint">click the stage to restart</div>`}
 ${js ? `<script>${js.replace(/<\/script/gi, "<\\/script")}</script>` : ""}
 </body></html>`;
     return { html, title, path: f.path, ...(error ? { error } : {}) };

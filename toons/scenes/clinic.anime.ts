@@ -1,4 +1,4 @@
-// «Приём у терапевта»: бабушка с давлением и Петя с ушибом у терапевта; доктор заполняет медкарту.
+// "At the doctor's": a grandmother with high blood pressure and Pete with a bruised arm; the doctor fills in their records.
 import { scene, wait } from "animator";
 import Doctor from "animator/heroes/doctor";
 import Granny from "animator/heroes/granny";
@@ -8,7 +8,7 @@ import clinic from "animator/sets/clinic";
 import MedCard from "animator/props/medcard";
 
 export default scene({
-  title: 'Приём у терапевта',
+  title: "At the doctor's",
   async play(st) {
   clinic(st);
   const card = new MedCard(st);
@@ -20,81 +20,81 @@ export default scene({
   doc.facing = -1;
   const typeIn = async (field: string, val: string) => { doc.facing = -1; doc.startTyping(key.x, key.y); await card.type(field, val); doc.stopTyping(); };
 
-  // 1. общий план: очередь собирается
-  st.caption('Поликлиника. Утро, кабинет терапевта.');
+  // 1. wide shot: the queue gathers
+  st.caption('A clinic. Morning, the physician\'s office.');
   await wait(1600);
   st.caption('');
   await Promise.all([granny.walkTo(250), (async () => { await wait(1200); await mom.walkTo(175); })(), (async () => { await wait(1500); await kid.walkTo(118); })()]);
   kid.facing = 1;
-  await doc.say('Следующий, проходите!');
-  await granny.say('Это я, милок!');
+  await doc.say('Next, please come in!');
+  await granny.say('That\'s me, dear!');
   await granny.walkTo(495); granny.facing = 1;
 
-  // 2. крупно: бабушка и доктор
+  // 2. close: grandmother and doctor
   await st.zoomTo([granny, doc], 1300, 40);
-  await doc.say('Здравствуйте! Как вас зовут?');
-  await granny.say('Смирнова Валентина Петровна');
+  await doc.say('Hello! What is your name?');
+  await granny.say('Valentina Smith');
   card.open('0412');
-  await st.zoomTo(card, 1200, 14);                       // 3. крупно: монитор
-  await typeIn('name', 'Смирнова Валентина Петровна');
-  await typeIn('age', '76 лет');
+  await st.zoomTo(card, 1200, 14);                       // 3. close: the monitor
+  await typeIn('name', 'Valentina Smith');
+  await typeIn('age', '76');
   await st.zoomTo([granny, doc], 1100, 40);
-  await doc.say('Что беспокоит?');
+  await doc.say('What seems to be the trouble?');
   granny.setMood('sad');
-  await st.zoomTo(granny.face(), 1000, 45);              // 4. совсем крупно: лицо
-  await granny.say('Голова кружится, давление скачет…');
+  await st.zoomTo(granny.face(), 1000, 45);              // 4. extreme close-up: the face
+  await granny.say('I feel dizzy, my blood pressure jumps…');
   await st.zoomTo([granny, doc], 1000, 40);
-  await doc.say('Давайте измерим.');
+  await doc.say('Let\'s measure it.');
   await doc.reachTo(granny.x + 30, st.floor - 95, 500);
   await wait(900);
   await doc.lower();
-  await doc.say('150 на 95. Высоковато.');
+  await doc.say('150 over 95. A bit high.');
   await st.zoomTo(card, 1100, 14);
-  await typeIn('complaint', 'головокружение, скачки давления');
-  await typeIn('vitals', 'АД 150/95, пульс 78');
-  await typeIn('diagnosis', 'Гипертензия, 1 ст.');
+  await typeIn('complaint', 'dizziness, BP spikes');
+  await typeIn('vitals', 'BP 150/95, pulse 78');
+  await typeIn('diagnosis', 'Hypertension, stage 1');
   await card.save();
   await st.zoomTo([granny, doc], 1100, 40);
   granny.setMood('smile');
-  await doc.say('Таблетки утром и на контроль через неделю.');
-  await granny.say('Спасибо, доктор!');
+  await doc.say('Pills in the morning, check-up in a week.');
+  await granny.say('Thank you, doctor!');
   await st.wide(1200);
   await granny.walkTo(-70);
 
-  // 5. второй визит: мама и сын
-  await doc.say('Следующий!');
+  // 5. second visit: mother and son
+  await doc.say('Next!');
   kid.setMood('sad');
   await Promise.all([mom.walkTo(470), (async () => { await wait(300); await kid.walkTo(520); })()]);
   mom.facing = 1; kid.facing = 1;
   await st.zoomTo([mom, kid, doc], 1300, 35);
-  await mom.say('Здравствуйте, это Петя Иванов.');
-  await kid.say('Я упал с велика!');
-  await st.zoomTo(kid, 1000, 25);                        // крупно: Петя
-  kid.reachTo(kid.x + 70, st.floor - 60, 500);        // показывает больную руку
-  await kid.say('Рука болит, вот тут…');
+  await mom.say('Hello, this is Pete Johnson.');
+  await kid.say('I fell off my bike!');
+  await st.zoomTo(kid, 1000, 25);                        // close: Pete
+  kid.reachTo(kid.x + 70, st.floor - 60, 500);        // shows the sore arm
+  await kid.say('My arm hurts, right here…');
   await kid.lower();
   card.open('0413');
   await st.zoomTo(card, 1200, 14);
-  await typeIn('name', 'Иванов Пётр');
-  await typeIn('age', '7 лет');
-  await typeIn('complaint', 'ушиб предплечья после падения');
+  await typeIn('name', 'Pete Johnson');
+  await typeIn('age', '7');
+  await typeIn('complaint', 'forearm bruise after a fall');
   await st.zoomTo([mom, kid, doc], 1100, 35);
-  await doc.say('Пошевели пальцами. Отлично!');
+  await doc.say('Wiggle your fingers. Great!');
   kid.setMood('smile');
-  await doc.say('Перелома нет — просто ушиб.');
+  await doc.say('No fracture — just a bruise.');
   await st.zoomTo(card, 1000, 14);
-  await typeIn('vitals', 'отёк небольшой, движения сохранены');
-  await typeIn('diagnosis', 'Ушиб левого предплечья');
+  await typeIn('vitals', 'mild swelling, full movement');
+  await typeIn('diagnosis', 'Bruised left forearm');
   await card.save();
   await st.zoomTo([mom, kid, doc], 1100, 35);
-  await mom.say('Спасибо большое!');
+  await mom.say('Thank you so much!');
   await kid.wave(1100);
 
-  // 6. финал
+  // 6. ending
   await st.wide(1400);
   await Promise.all([mom.walkTo(-80), (async () => { await wait(150); await kid.walkTo(-40); })()]);
   doc.facing = -1;
-  st.caption('Каждый визит — новая запись в медкарте.');
+  st.caption('Every visit is a new entry in the record.');
   await doc.wave(1500);
   },
 });

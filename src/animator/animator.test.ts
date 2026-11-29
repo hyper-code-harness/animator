@@ -14,14 +14,18 @@ test("file resolves a bundled scene and refuses other files", () => {
 
 test("list shows the clinic scene and its heroes", async () => {
     const l = await list(ctx, null, {});
-    expect(l.scenes.map(s => s.name)).toContain("clinic");
+    expect(l.scenes.map(s => s.name)).toEqual(expect.arrayContaining(["clinic", "football", "commute"]));
     expect(l.heroes.map(h => h.import)).toEqual(expect.arrayContaining(["animator/heroes/doctor", "animator/heroes/kid"]));
+});
+
+test("every bundled scene builds", async () => {
+    for (const s of ["football", "commute"]) expect((await build(ctx, null, { scene: s })).error).toBeUndefined();
 });
 
 test("build bundles the clinic scene into one page", async () => {
     const b = await build(ctx, null, { scene: "clinic" });
     expect(b.error).toBeUndefined();
-    expect(b.title).toBe("Приём у терапевта");
+    expect(b.title).toBe("At the doctor's");
     expect(b.html).toContain("<svg id=\"stage\"");
     expect(b.html).not.toContain("animator:scene");
 });

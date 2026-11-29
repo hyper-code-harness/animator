@@ -8,7 +8,7 @@ export default {
     live: true,
     prepare(ctx: Context, opts: { agentId: string; args: Record<string, any> }) {
         const f = ctx.fns.animator.file({ scene: String(opts.args.scene ?? "") });
-        return { args: { scene: f.bundled ? f.name : f.path }, title: `Мультик · ${f.name}` };
+        return { args: { scene: f.bundled ? f.name : f.path }, title: `Cartoon · ${f.name}` };
     },
     render(ctx: Context, opts: { agentId: string; item: types.canvas.Item }) {
         return ctx.fns.animator.page({ scene: String(opts.item.args.scene) });

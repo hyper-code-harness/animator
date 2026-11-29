@@ -11,10 +11,11 @@ with `await`. Heroes, sets and props are ordinary TypeScript files, one per thin
 ```
 toons/
   engine/     core (clock, tween, text), stage (camera, caption, Prop), person (Person, hero())
-  heroes/     doctor.ts, granny.ts, mom.ts, kid.ts — each `export default hero(name, look, layer?)`
-  sets/       clinic.ts — `export default function (st: Stage)` drawing the backdrop
-  props/      medcard.ts — interactive objects (classes with bounds() for the camera)
-  scenes/     clinic.anime.ts — `export default scene({ title, play(st) })`
+  heroes/     doctor, granny, mom, kid, striker, defender, goalkeeper, referee, commuter —
+              each `export default hero(name, look, layer?)`
+  sets/       clinic, stadium, commute — `export default function (st: Stage, opts?)` drawing the backdrop
+  props/      medcard, ball, convertible — interactive objects (classes with bounds() for the camera)
+  scenes/     clinic, football, commute (*.anime.ts) — `export default scene({ title, play(st) })`
   runtime/    player.ts (browser entry), record.ts (headless Chrome → ffmpeg)
 ```
 
@@ -38,17 +39,17 @@ import Kid from "animator/heroes/kid";
 import clinic from "animator/sets/clinic";
 
 export default scene({
-  title: "Петя у врача",
+  title: "Pete at the doctor's",
   async play(st) {
     clinic(st);
     const doc = Doctor(st, 812), kid = Kid(st, -60, { bandage: true });
     doc.turn(-1);
-    st.caption("Утро в поликлинике");
+    st.caption("Morning at the clinic");
     await kid.walkTo(520);
     st.caption();
     await st.zoomTo([kid, doc]);           // camera frames both
-    await kid.say("Рука болит!");
-    await Promise.all([doc.say("Покажи."), kid.reachTo(kid.x + 70, st.floor - 60)]);
+    await kid.say("My arm hurts!");
+    await Promise.all([doc.say("Show me."), kid.reachTo(kid.x + 70, st.floor - 60)]);
     await st.wide();
   },
 });
@@ -64,7 +65,8 @@ Imports: `animator` (engine), `animator/heroes/*`, `animator/sets/*`, `animator/
 - Hero factory: `Doctor(st, x, { ...lookOverrides, layer? })` → Person.
 - Person: `walkTo(x, speed?)`, `say(text, ms?)` (bubble readable at any zoom), `wave(ms)`, `reachTo(x, y, ms)`,
   `lower()`, `raiseArm()`, `startTyping(x, y)` / `stopTyping()`, `take(prop)` / `put(x, y)`, `setMood("smile"|"sad"|"flat"|"open")`,
-  `turn(1|-1)`, `lookAt(other)`, `bounds()`, `face()` (rect for a close-up), `x`, `facing`.
+  `turn(1|-1)`, `lookAt(other)`, `kick(ms)` (resolves at contact), `jump(height, ms)`, `dive(x, ms)` / `getUp()`,
+  `layer(name)` (move to another stage layer), `bounds()`, `face()` (rect for a close-up), `x`, `facing`, `lift`.
 - Look: `skin, hair, hairStyle ("short"|"bun"|"long"|"cowlick"|"none"), shirt, pants, stockings, coat, dress,
   glasses, tie, blush, bandage, print, scale`.
 - Primitives: `el(tag, attrs, parent)`, `text(parent, str, { x, y, size, maxChars, anchor })`, `tween(obj, to, ms, ease)`,

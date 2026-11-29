@@ -1,6 +1,6 @@
 import { el, rnd, text, wait, type Rect, type Stage } from "animator";
 // Monitor on the desk with a patient card: fields typed letter by letter, then a "saved" stamp.
-const FIELDS: [string, string][] = [['name', 'Пациент'], ['age', 'Возраст'], ['complaint', 'Жалобы'], ['vitals', 'Осмотр'], ['diagnosis', 'Диагноз']];
+const FIELDS: [string, string][] = [['name', 'Patient'], ['age', 'Age'], ['complaint', 'Complaints'], ['vitals', 'Exam'], ['diagnosis', 'Diagnosis']];
 export default class MedCard {
   box: Rect; screen: SVGElement; sx: number; sy: number; sw: number; sh: number;
   title: SVGElement; vals: Record<string, SVGElement>; caret: SVGElement; stamp: SVGElement;
@@ -15,7 +15,7 @@ export default class MedCard {
     this.sx = x + 5; this.sy = y + 5; this.sw = w - 10; this.sh = h - 10;
     el('rect', { x: this.sx, y: this.sy, width: this.sw, height: this.sh, rx: 2, fill: '#fbfcff' }, this.screen);
     el('rect', { x: this.sx, y: this.sy, width: this.sw, height: 14, fill: '#3d7be0' }, this.screen);
-    this.title = text(this.screen, 'Медкарта', { x: this.sx + 5, y: this.sy + 7.5, size: 7.5, fill: '#fff', anchor: 'start' });
+    this.title = text(this.screen, 'Medical record', { x: this.sx + 5, y: this.sy + 7.5, size: 7.5, fill: '#fff', anchor: 'start' });
     this.vals = {};
     FIELDS.forEach(([key, label], i) => {
       const ry = this.sy + 22 + i * 16.5;
@@ -26,12 +26,12 @@ export default class MedCard {
     this.caret = el('rect', { width: 0.7, height: 6.5, fill: '#3d7be0', visibility: 'hidden' }, this.screen);
     this.stamp = el('g', { visibility: 'hidden' }, this.screen);
     el('rect', { x: this.sx + this.sw - 47, y: this.sy + 3, width: 43, height: 8, rx: 4, fill: '#3fb37f' }, this.stamp);
-    text(this.stamp, 'Сохранено ✓', { x: this.sx + this.sw - 25.5, y: this.sy + 7.3, size: 5, fill: '#fff' });
+    text(this.stamp, 'Saved ✓', { x: this.sx + this.sw - 25.5, y: this.sy + 7.3, size: 5, fill: '#fff' });
   }
   bounds() { return this.box; }
   keyboard() { return { x: 767, y: 398 }; }
-  open(no: string) { this.title.textContent = `Медкарта № ${no}`; for (const k in this.vals) this.vals[k].textContent = ''; this.stamp.setAttribute('visibility', 'hidden'); }
-  // печатает значение поля по буквам, с курсором
+  open(no: string) { this.title.textContent = `Record #${no}`; for (const k in this.vals) this.vals[k].textContent = ''; this.stamp.setAttribute('visibility', 'hidden'); }
+  // types a field value letter by letter, with a caret
   async type(key: string, str: string, ms = 55) {
     const t = this.vals[key];
     this.caret.setAttribute('visibility', 'visible');

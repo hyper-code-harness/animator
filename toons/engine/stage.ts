@@ -11,6 +11,8 @@ export class Stage {
     actors = new Set<Actor>();
     cam: Rect;
     cap!: SVGElement;
+    hooks: ((dt: number) => void)[] = [];
+    followed: Actor | null = null;
     constructor(public svg: SVGSVGElement, { W = 960, H = 540, floor = 470 } = {}) {
         this.W = W; this.H = H; this.floor = floor;
         this.cam = { x: 0, y: 0, w: W, h: H };
@@ -22,14 +24,23 @@ export class Stage {
         this.layer = {} as any;
         for (const n of ["back", "behind", "furniture", "front", "props", "over", "hud"] as Layer[]) this.layer[n] = el("g", { "data-layer": n }, this.svg);
         this.actors = new Set();
+        this.hooks = [];
+        this.followed = null;
         this.cam = { x: 0, y: 0, w: this.W, h: this.H };
         this.cap = el("g", { visibility: "hidden" }, this.layer.hud);
     }
     add<T extends Actor>(a: T): T { this.actors.add(a); return a; }
+    // run fn every frame after the camera moved (parallax, colour changes)
+    onFrame(fn: (dt: number) => void) { this.hooks.push(fn); }
+    // camera keeps the actor centred horizontally (smoothly) until follow(null)
+    follow(a: Actor | null) { this.followed = a; }
     // one frame: actors move, the camera is applied
     frame(dt: number) {
         for (const a of this.actors) a.update?.(dt);
         const c = this.cam;
+        const f = this.followed?.bounds?.();
+        if (f) c.x += (f.x + f.w / 2 - c.w / 2 - c.x) * Math.min(1, dt * 5);
+        for (const h of this.hooks) h(dt);
         this.svg.setAttribute("viewBox", `${c.x} ${c.y} ${c.w} ${c.h}`);
         this.layer.hud.setAttribute("transform", `translate(${c.x} ${c.y}) scale(${c.w / this.W})`);
     }
