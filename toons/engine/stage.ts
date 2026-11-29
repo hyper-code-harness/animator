@@ -1,0 +1,83 @@
+// Stage: layers, actors, camera, narrator caption.
+import { clock, el, text, tween, union, type Rect } from "./core";
+
+export type Layer = "back" | "behind" | "furniture" | "front" | "props" | "over" | "hud";
+export interface Actor { update?(dt: number): void; bounds?(): Rect }
+export type Target = Rect | Actor | (Rect | Actor)[];
+
+export class Stage {
+    W: number; H: number; floor: number;
+    layer!: Record<Layer, SVGElement>;
+    actors = new Set<Actor>();
+    cam: Rect;
+    cap!: SVGElement;
+    constructor(public svg: SVGSVGElement, { W = 960, H = 540, floor = 470 } = {}) {
+        this.W = W; this.H = H; this.floor = floor;
+        this.cam = { x: 0, y: 0, w: W, h: H };
+        svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+        this.reset();
+    }
+    reset() {
+        this.svg.replaceChildren();
+        this.layer = {} as any;
+        for (const n of ["back", "behind", "furniture", "front", "props", "over", "hud"] as Layer[]) this.layer[n] = el("g", { "data-layer": n }, this.svg);
+        this.actors = new Set();
+        this.cam = { x: 0, y: 0, w: this.W, h: this.H };
+        this.cap = el("g", { visibility: "hidden" }, this.layer.hud);
+    }
+    add<T extends Actor>(a: T): T { this.actors.add(a); return a; }
+    // one frame: actors move, the camera is applied
+    frame(dt: number) {
+        for (const a of this.actors) a.update?.(dt);
+        const c = this.cam;
+        this.svg.setAttribute("viewBox", `${c.x} ${c.y} ${c.w} ${c.h}`);
+        this.layer.hud.setAttribute("transform", `translate(${c.x} ${c.y}) scale(${c.w / this.W})`);
+    }
+    // camera shows the rectangle, the actor or the group whole, with padding
+    zoomTo(target: Target, ms = 1400, pad = 30) {
+        const box = (t: Rect | Actor): Rect => ("bounds" in t && typeof t.bounds === "function" ? t.bounds() : (t as Rect));
+        const r = Array.isArray(target) ? union(target.map(box)) : box(target);
+        let w = r.w + pad * 2, h = r.h + pad * 2;
+        if (w / h > this.W / this.H) h = (w * this.H) / this.W; else w = (h * this.W) / this.H;
+        return tween(this.cam, { x: r.x + r.w / 2 - w / 2, y: r.y + r.h / 2 - h / 2, w, h }, ms);
+    }
+    wide(ms = 1400) { return this.zoomTo({ x: 0, y: 0, w: this.W, h: this.H }, ms, 0); }
+    // narrator caption at the bottom of the frame, in screen coordinates
+    caption(str?: string) {
+        this.cap.replaceChildren();
+        if (!str) { this.cap.setAttribute("visibility", "hidden"); return; }
+        const t = text(this.cap, str, { x: this.W / 2, y: this.H - 34, size: 19, weight: "600", fill: "#fff", maxChars: 70 });
+        const b = (t as SVGGraphicsElement).getBBox();
+        this.cap.insertBefore(el("rect", { x: b.x - 18, y: b.y - 9, width: b.width + 36, height: b.height + 18, rx: 12, fill: "#1f2340", opacity: 0.82 }), t);
+        this.cap.setAttribute("visibility", "visible");
+    }
+}
+
+// Anything that can be put down, picked up or carried.
+export class Prop implements Actor {
+    g: SVGElement; x: number; y: number; angle: number; scale: number;
+    constructor(stage: Stage, draw: (g: SVGElement) => void, { x = 0, y = 0, angle = 0, scale = 1, layer = "props" as Layer } = {}) {
+        this.x = x; this.y = y; this.angle = angle; this.scale = scale;
+        this.g = el("g", {}, stage.layer[layer]); draw(this.g);
+        stage.add(this);
+    }
+    update() { this.g.setAttribute("transform", `translate(${this.x} ${this.y}) rotate(${this.angle}) scale(${this.scale})`); }
+}
+
+// What a scene file exports.
+export type Scene = {
+    title: string;
+    W?: number; H?: number; floor?: number;
+    background?: string;
+    play(st: Stage): Promise<void>;
+};
+export const scene = (s: Scene) => s;
+
+// Runs a scene: clock reset, stage rebuilt, script started. Returns when the script ends.
+export async function play(st: Stage, s: Scene) {
+    clock.reset();
+    st.reset();
+    clock.render = dt => st.frame(dt);
+    st.frame(0);
+    await s.play(st);
+}

@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true,
+    "lib": ["ES2022", "DOM"], "noEmit": true, "skipLibCheck": true,
+    "paths": { "animator": ["./engine/index.ts"], "animator/*": ["./*"], "animator:scene": ["./scenes/clinic.anime.ts"] }
+  },
+  "include": ["**/*.ts"], "exclude": ["runtime/record.ts"]
+}
