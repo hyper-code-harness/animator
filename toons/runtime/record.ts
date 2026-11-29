@@ -1,13 +1,26 @@
 export {};
-// Video recorder: headless Chrome steps the page clock frame by frame, screenshots each frame, pipes them to ffmpeg.
-// bun record.ts <page.html> <out.mp4> [fps=30] [scale=2] [maxSeconds=600]
-const [page, out, fpsArg, scaleArg, maxArg] = process.argv.slice(2);
-if (!page || !out) { console.error("usage: bun record.ts <page.html> <out.mp4> [fps] [scale] [maxSeconds]"); process.exit(2); }
+// Video recorder. Headless Chrome only runs the scene: it steps the clock one frame at a time.
+// fast (default): each frame's SVG markup goes to a pool of resvg workers, raw pixels go to ffmpeg (VideoToolbox on a Mac).
+// chrome: Chrome screenshots every frame — slow, but pixel-exact for anything resvg cannot draw.
+// bun record.ts <page.html> <out.mp4> [fps=30] [scale=2] [maxSeconds=600] [fast|chrome]
+import { cpus } from "node:os";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+const [page, out, fpsArg, scaleArg, maxArg, modeArg] = process.argv.slice(2);
+if (!page || !out) { console.error("usage: bun record.ts <page.html> <out.mp4> [fps] [scale] [maxSeconds] [fast|chrome]"); process.exit(2); }
 const fps = Number(fpsArg ?? 30), scale = Number(scaleArg ?? 2), maxSeconds = Number(maxArg ?? 600);
+const mode = modeArg === "chrome" ? "chrome" : "fast";
+const W = Math.round(960 * scale), H = Math.round(540 * scale);
+const t0 = performance.now();
+
+// ---- Chrome over CDP ----
 const chromeBin = process.env.CHROME_BIN ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const port = 9400 + Math.floor(Math.random() * 500);
 const profile = `/tmp/animator-rec-${process.pid}`;
-const chrome = Bun.spawn([chromeBin, "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--hide-scrollbars", "--window-size=960,540", "about:blank"], { stdout: "ignore", stderr: "ignore" });
+const chrome = Bun.spawn([chromeBin, "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, "--hide-scrollbars",
+    // these speed up screenshots but slow down script evaluation, so only the chrome mode takes them
+    ...(mode === "chrome" ? ["--disable-gpu-vsync", "--disable-frame-rate-limit", "--run-all-compositor-stages-before-draw"] : []), "--window-size=960,540", "about:blank"], { stdout: "ignore", stderr: "ignore" });
 const cleanup = () => { try { chrome.kill(); } catch {} };
 process.on("exit", cleanup);
 
@@ -26,26 +39,84 @@ const send = (method: string, params: any = {}) => new Promise<any>(r => { const
 const evaluate = async (expression: string) => (await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })).result?.result?.value;
 
 await send("Runtime.enable"); await send("Page.enable");
-await send("Emulation.setDeviceMetricsOverride", { width: 960, height: 540, deviceScaleFactor: scale, mobile: false });
+await send("Emulation.setDeviceMetricsOverride", { width: 960, height: 540, deviceScaleFactor: mode === "chrome" ? scale : 1, mobile: false });
 await send("Page.navigate", { url: "file://" + page });
 for (let i = 0; i < 100 && !(await evaluate("!!window.animator")); i++) await Bun.sleep(100);
 const err0 = await evaluate("window.animator && window.animator.error");
 if (err0 || !(await evaluate("!!window.animator"))) { console.error("scene failed: " + (err0 ?? errors.join("\n") ?? "no player")); process.exit(1); }
 
-const ff = Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(fps), "-i", "-",
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", "-preset", "medium", "-movflags", "+faststart", out], { stdin: "pipe" });
-const dt = 1000 / fps;
-let n = 0, done = false, tail = 0;
-while (n < fps * maxSeconds) {
-    const s = await send("Page.captureScreenshot", { format: "jpeg", quality: 92 });
-    ff.stdin.write(Buffer.from(s.result.data, "base64")); n++;
-    if (done && ++tail > fps * 1.5) break;          // hold the last frame 1.5 s
-    done = done || (await evaluate(`window.animator.step(${dt})`)) === true;
-    const err = await evaluate("window.animator.error");
-    if (err) { errors.push(err); break; }
-    if (n % (fps * 10) === 0) console.log(`${n / fps}s`);
+// ---- ffmpeg ----
+const hasVT = process.platform === "darwin" && (await new Response(Bun.spawn(["ffmpeg", "-hide_banner", "-encoders"], { stdout: "pipe", stderr: "ignore" }).stdout).text()).includes("h264_videotoolbox");
+const codec = hasVT ? ["-c:v", "h264_videotoolbox", "-b:v", `${Math.round(6 * scale * scale)}M`, "-allow_sw", "1"] : ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"];
+const input = mode === "fast"
+    ? ["-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", `${W}x${H}`, "-framerate", String(fps), "-i", "-"]
+    : ["-f", "image2pipe", "-framerate", String(fps), "-i", "-"];
+const ff = Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", ...input, ...codec, "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], { stdin: "pipe", stderr: "inherit" });
+
+// ---- rasterizer pool (fast mode) ----
+const fontCandidates = ["/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/HelveticaNeue.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"];
+const fonts = fontCandidates.filter(f => existsSync(f));
+const family = fonts[0]?.includes("Helvetica") ? "Helvetica" : "DejaVu Sans";
+const nWorkers = mode === "fast" ? Math.max(1, Math.min(16, cpus().length - 2)) : 0;
+const workers: Worker[] = [];
+const ready = new Map<number, Uint8Array>();
+let next = 0, written = 0, inflight = 0, rasterError = "";
+let wake: (() => void) | null = null;
+// frames go to ffmpeg strictly one after another, each fully flushed — a fast producer otherwise overruns the pipe
+let piping: Promise<unknown> = Promise.resolve(), pipeBacklog = 0;
+const toFfmpeg = (buf: Uint8Array) => { pipeBacklog++; piping = piping.then(async () => { ff.stdin.write(buf); await ff.stdin.flush(); pipeBacklog--; poke(); }); };
+const poke = () => { const w = wake; wake = null; w?.(); };
+for (let i = 0; i < nWorkers; i++) {
+    const w = new Worker(join(import.meta.dir, "raster.worker.ts"));
+    w.postMessage({ init: true, fonts, width: W, family });
+    w.onmessage = (e: MessageEvent) => {
+        inflight--;
+        if (e.data.error) rasterError ||= e.data.error;
+        else ready.set(e.data.n, new Uint8Array(e.data.px.buffer ?? e.data.px));
+        while (ready.has(next)) { toFfmpeg(ready.get(next)!); ready.delete(next); next++; written++; }
+        poke();
+    };
+    workers.push(w);
 }
-await ff.stdin.end(); const code = await ff.exited;
+// The stage background lives in CSS; resvg needs it as a shape.
+const grab = `(() => { const s = document.getElementById("stage"); const bg = getComputedStyle(s).backgroundColor;
+  const x = s.outerHTML; const i = x.indexOf(">") + 1;
+  return x.slice(0, i) + '<rect x="-100000" y="-100000" width="200000" height="200000" fill="' + bg + '"/>' + x.slice(i); })()`;
+const waitFor = (cond: () => boolean) => new Promise<void>(r => { const check = () => cond() ? r() : (wake = check); check(); });
+
+const dt = 1000 / fps;
+// fast mode: the page renders a batch of frames per round trip — grab the SVG, step the clock, repeat.
+const BATCH = fps;
+const batch = `(async () => { const out = []; let done = window.animator.done;
+  for (let i = 0; i < ${BATCH} && !done; i++) { out.push(${grab}); done = await window.animator.step(${dt}); if (window.animator.error) break; }
+  return { frames: out, done, err: window.animator.error }; })()`;
+let n = 0, done = false, tail = 0, lastSvg = "";
+const queue: string[] = [];
+while (n < fps * maxSeconds) {
+    if (mode === "fast") {
+        if (!queue.length && !done) {
+            const r = await evaluate(batch);
+            if (r.err) { errors.push(r.err); break; }
+            queue.push(...r.frames); done = r.done;
+        }
+        const svg = queue.shift() ?? lastSvg; lastSvg = svg;
+        await waitFor(() => (inflight < nWorkers * 3 && pipeBacklog < nWorkers * 2) || !!rasterError);
+        if (rasterError) break;
+        inflight++; workers[n % nWorkers]!.postMessage({ n, svg });
+        n++;
+        if (done && !queue.length && ++tail > fps * 1.5) break;      // hold the last frame 1.5 s
+        continue;
+    }
+    const s = await send("Page.captureScreenshot", { format: "jpeg", quality: 92, optimizeForSpeed: true });
+    ff.stdin.write(Buffer.from(s.result.data, "base64"));
+    n++;
+    if (done && ++tail > fps * 1.5) break;
+    if (!done) done = (await evaluate(`window.animator.step(${dt})`)) === true;
+    const err = done ? null : await evaluate("window.animator.error");
+    if (err) { errors.push(err); break; }
+}
 ws.close(); cleanup();
-console.log(JSON.stringify({ out, frames: n, seconds: +(n / fps).toFixed(2), finished: done, ffmpeg: code, errors }));
+if (mode === "fast") { await waitFor(() => inflight === 0); await piping; workers.forEach(w => w.terminate()); if (rasterError) errors.push("resvg: " + rasterError); }
+await ff.stdin.end(); const code = await ff.exited;
+console.log(JSON.stringify({ out, mode, frames: n, seconds: +(n / fps).toFixed(2), finished: done, wallSeconds: +((performance.now() - t0) / 1000).toFixed(1), workers: nWorkers, encoder: hasVT ? "videotoolbox" : "libx264", ffmpeg: code, errors }));
 process.exit(code || (errors.length ? 1 : 0));

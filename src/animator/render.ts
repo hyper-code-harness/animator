@@ -6,14 +6,16 @@ import { homedir } from "node:os";
  * Renders a `.anime.ts` scene to an MP4 video in the background
  *
  * Use when the person wants a video file of a cartoon. Builds the record page, then starts a background job:
- * headless Chrome steps the scene clock exactly one frame at a time and ffmpeg encodes the frames, so the video
- * is smooth whatever the machine speed. Takes roughly 3–5× the cartoon length at 1920×1080. Returns the job at
- * once; the job reports to the calling agent when the file is written — do not poll it. Needs Google Chrome and
- * ffmpeg on this machine.
+ * headless Chrome steps the scene clock exactly one frame at a time, so the video is smooth whatever the machine
+ * speed. Mode `fast` (default) takes each frame's SVG markup, rasterizes it with resvg in parallel workers and
+ * encodes with VideoToolbox: about 1/3 of the cartoon length at 1920×1080. Mode `chrome` screenshots every frame
+ * instead — about 3–5× the cartoon length, for effects resvg cannot draw. Returns the job at once; the job reports
+ * to the calling agent when the file is written — do not poll it. Needs Google Chrome and ffmpeg on this machine.
  * @param opts.scene Scene name or path to a `.anime.ts` file.
  * @param opts.out Output .mp4 path, workspace-relative or absolute. @default ~/Downloads/<scene>.mp4
  * @param opts.fps Frames per second. @default 30
  * @param opts.scale Pixel scale of the 960×540 stage: 2 gives 1920×1080. @default 2
+ * @param opts.mode `fast` (resvg) or `chrome` (screenshots). @default "fast"
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
     /** Bundled scene name (e.g. `clinic`) or a path to a `.anime.ts` file. */
@@ -24,6 +26,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     fps?: number;
     /** Pixel scale of the 960×540 stage, 1–3; 2 gives 1920×1080. @default 2 */
     scale?: number;
+    /** `fast` rasterizes the SVG with resvg; `chrome` screenshots each frame (slow, pixel-exact). @default "fast" */
+    mode?: "fast" | "chrome";
 }): Promise<{ jobId: string; out: string; page: string }> {
     const built = await ctx.fns.animator.build({ scene: opts.scene, record: true });
     if (built.error) throw new Error(`animator.render: the scene does not build:\n${built.error}`);
@@ -37,7 +41,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     await Bun.write(page, built.html);
     const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
     const job = await ctx.fns.jobs.start({
-        command: `bun ${q(join(f.toons, "runtime/record.ts"))} ${q(page)} ${q(out)} ${fps} ${scale}`,
+        command: `bun ${q(join(f.toons, "runtime/record.ts"))} ${q(page)} ${q(out)} ${fps} ${scale} 600 ${opts.mode === "chrome" ? "chrome" : "fast"}`,
         title: `animator: ${f.name} → ${out.split("/").pop()}`,
         prompt: `Video of "${built.title}" rendered to ${out} — check a frame (ffmpeg -ss) and tell the person.`,
     });

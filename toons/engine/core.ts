@@ -25,6 +25,12 @@ export type Ease = (t: number) => number;
 
 // ── virtual clock ──────────────────────────────────────────────────────────
 type Timer = { at: number; fn: () => void; run: number };
+// a macrotask turn without setTimeout's 4 ms clamp (nested timers), so stepping thousands of frames stays fast
+const yieldTask: () => Promise<void> = typeof MessageChannel === "undefined" ? () => new Promise(r => setTimeout(r, 0)) : (() => {
+    const ch = new MessageChannel(), q: (() => void)[] = [];
+    ch.port1.onmessage = () => q.shift()?.();
+    return () => new Promise<void>(r => { q.push(r); ch.port2.postMessage(0); });
+})();
 export const clock = {
     now: 0,                      // ms since the scene started
     run: 0,                      // bumped on restart: callbacks of an old run are dropped
@@ -49,12 +55,12 @@ export const clock = {
             if (t.run !== this.run) continue;
             this.now = Math.max(this.now, t.at);
             t.fn();
-            await new Promise(r => setTimeout(r, 0));
+            await yieldTask();
         }
         this.now = end;
         for (const f of [...this.frames]) f(dt / 1000);
         this.render?.(dt / 1000);
-        await new Promise(r => setTimeout(r, 0));
+        await yieldTask();
     },
 };
 export const wait = (ms: number) => clock.wait(ms);
