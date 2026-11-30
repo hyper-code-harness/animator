@@ -72,6 +72,14 @@ Imports: `animator` (engine), `animator/heroes/*`, `animator/sets/*`, `animator/
 - Primitives: `el(tag, attrs, parent)`, `text(parent, str, { x, y, size, maxChars, anchor })`, `tween(obj, to, ms, ease)`,
   `wait(ms)`, `rnd(a, b)` (seeded), `ease.{linear, inOut, out, backOut}`, `new Prop(st, g => draw(g), { x, y, layer })`.
 
+## Music and voice
+
+- `animator.music({ prompt, negativePrompt?, seed?, out? })` — instrumental track (~30 s, 48 kHz WAV) from Google
+  Lyria via the Nano Banana service account. English prompt: genre, instruments, mood, tempo. No singing. Longer
+  piece = several seeds joined. Cached by inputs.
+- `animator.voice({ text, voice?, style?, out? })` — one spoken line with Gemini TTS (`secret://tts/gemini_api_key`),
+  to audition a hero's voice; any language; `style` is a prose delivery note. Cached by content.
+
 ## Rules
 
 - **Time only through `wait` / `tween`.** Never `setTimeout`, `setInterval`, `Date.now`, `performance.now` or

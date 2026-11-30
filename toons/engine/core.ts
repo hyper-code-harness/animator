@@ -64,6 +64,26 @@ export const clock = {
     },
 };
 export const wait = (ms: number) => clock.wait(ms);
+
+// Sound: a scene does not play audio itself, it marks cues on the clock. The page knows the length of every
+// prepared clip (`known`, id → seconds); the live player plays a cue's clip, the recorder mixes all cues into the MP4.
+export type Cue = { at: number; id: string; kind: "voice" | "sfx"; text?: string; voice?: string; style?: string; prompt?: string; seconds?: number; volume?: number };
+export const fnv = (s: string) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(16).padStart(8, "0"); };
+export const cueId = (c: Omit<Cue, "at" | "id" | "volume">) => c.kind === "voice"
+    ? "v" + fnv(`${c.voice}\u0001${c.style ?? ""}\u0001${c.text}`) + fnv(`${c.text}\u0001${c.voice}`)
+    : "s" + fnv(`${c.prompt}\u0001${c.seconds ?? ""}`) + fnv(`${c.seconds ?? ""}\u0001${c.prompt}`);
+export const sound = {
+    cues: [] as Cue[],
+    known: {} as Record<string, number>,
+    onCue: null as null | ((c: Cue) => void),
+    cue(c: Omit<Cue, "at" | "id">): Cue {
+        const cue: Cue = { ...c, id: cueId(c), at: Math.round(clock.now) };
+        this.cues.push(cue); this.onCue?.(cue);
+        return cue;
+    },
+    // seconds of a prepared clip, or null while it is not generated yet
+    length(id: string): number | null { return this.known[id] ?? null; },
+};
 // seeded random: the same scene looks the same on every play and in the video
 export const rnd = (a: number, b: number) => {
     clock.seed = (clock.seed * 16807) % 2147483647;

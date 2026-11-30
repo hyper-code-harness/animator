@@ -7,7 +7,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     /** Incoming HTTP request with `?scene=`. */ req: Request }) {
     const scene = new URL(opts.req.url).searchParams.get("scene") ?? "";
     try {
-        const b = await ctx.fns.animator.build({ scene });
+        const b = await ctx.fns.animator.build({ scene, bare: new URL(opts.req.url).searchParams.has("bare") });
         return new Response(b.html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-frame-options": "SAMEORIGIN" } });
     } catch (e: any) {
         return new Response(String(e?.message ?? e), { status: 400 });

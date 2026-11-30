@@ -1,5 +1,5 @@
 // Stage: layers, actors, camera, narrator caption.
-import { clock, el, text, tween, union, type Rect } from "./core";
+import { clock, el, sound, text, tween, union, type Rect } from "./core";
 
 export type Layer = "back" | "behind" | "furniture" | "front" | "props" | "over" | "hud";
 export interface Actor { update?(dt: number): void; bounds?(): Rect }
@@ -84,9 +84,16 @@ export type Scene = {
 };
 export const scene = (s: Scene) => s;
 
+// A sound effect from a text prompt (generated once, cached): starts now, does not block the script.
+// `seconds` is the clip length asked from the generator; `volume` 0–2 (1 = as generated).
+export function sfx(prompt: string, o: { seconds?: number; volume?: number } = {}) {
+    sound.cue({ kind: "sfx", prompt, seconds: o.seconds, volume: o.volume });
+}
+
 // Runs a scene: clock reset, stage rebuilt, script started. Returns when the script ends.
 export async function play(st: Stage, s: Scene) {
     clock.reset();
+    sound.cues = [];
     st.reset();
     clock.render = dt => st.frame(dt);
     st.frame(0);

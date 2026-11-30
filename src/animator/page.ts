@@ -12,5 +12,5 @@ export default function (ctx: Context, _session: Session | null, opts: {
 }): string {
     const f = ctx.fns.animator.file({ scene: opts.scene });
     const scene = f.bundled ? f.name : f.path;
-    return ctx.fns.rpc.frame({ src: `/animator/play?scene=${encodeURIComponent(scene)}`, title: `Cartoon ${f.name}` });
+    return ctx.fns.rpc.frame({ src: `/animator/play?scene=${encodeURIComponent(scene)}`, title: `Cartoon ${f.name}`, allow: "fullscreen" });
 }

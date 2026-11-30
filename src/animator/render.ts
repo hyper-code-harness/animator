@@ -16,6 +16,7 @@ import { homedir } from "node:os";
  * @param opts.fps Frames per second. @default 30
  * @param opts.scale Pixel scale of the 960×540 stage: 2 gives 1920×1080. @default 2
  * @param opts.mode `fast` (resvg) or `chrome` (screenshots). @default "fast"
+ * @param opts.sound Generate missing clips (animator.sounds) and mix the scene's voices and effects in. @default true
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
     /** Bundled scene name (e.g. `clinic`) or a path to a `.anime.ts` file. */
@@ -28,7 +29,11 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     scale?: number;
     /** `fast` rasterizes the SVG with resvg; `chrome` screenshots each frame (slow, pixel-exact). @default "fast" */
     mode?: "fast" | "chrome";
-}): Promise<{ jobId: string; out: string; page: string }> {
+    /** Generate missing clips (animator.sounds) and mix the scene's voices and effects into the video. @default true */
+    sound?: boolean;
+}): Promise<{ jobId: string; out: string; page: string; sound?: { cues: number; cached: number; generated: number; failed: number } }> {
+    const snd = opts.sound === false ? null : await ctx.fns.animator.sounds({ scene: opts.scene });
+    if (snd?.failed.length) throw new Error(`animator.render: ${snd.failed.length} sound clip(s) failed: ${snd.failed.map(x => `${x.what} — ${x.error}`).join("; ").slice(0, 800)}`);
     const built = await ctx.fns.animator.build({ scene: opts.scene, record: true });
     if (built.error) throw new Error(`animator.render: the scene does not build:\n${built.error}`);
     const f = ctx.fns.animator.file({ scene: opts.scene });
@@ -41,9 +46,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     await Bun.write(page, built.html);
     const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
     const job = await ctx.fns.jobs.start({
-        command: `bun ${q(join(f.toons, "runtime/record.ts"))} ${q(page)} ${q(out)} ${fps} ${scale} 600 ${opts.mode === "chrome" ? "chrome" : "fast"}`,
+        command: `bun ${q(join(f.toons, "runtime/record.ts"))} ${q(page)} ${q(out)} ${fps} ${scale} 600 ${opts.mode === "chrome" ? "chrome" : "fast"}${snd?.cues ? ` ${q(snd.dir)}` : ""}`,
         title: `animator: ${f.name} → ${out.split("/").pop()}`,
         prompt: `Video of "${built.title}" rendered to ${out} — check a frame (ffmpeg -ss) and tell the person.`,
     });
-    return { jobId: job.id, out, page };
+    return { jobId: job.id, out, page, ...(snd ? { sound: { cues: snd.cues, cached: snd.cached, generated: snd.generated, failed: snd.failed.length } } : {}) };
 }

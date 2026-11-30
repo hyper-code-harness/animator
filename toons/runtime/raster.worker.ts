@@ -17,11 +17,15 @@ function toI420(rgba: Uint8Array, w: number, h: number): Uint8Array {
     return out;
 }
 let fonts: string[] = [], width = 1920, family = "Helvetica";
+// resvg 2.6 panics (geom.rs unwrap on None) on a shape with `opacity` whose box lies wholly outside the viewBox:
+// the opacity layer gets an empty size. On a leaf shape, fill-/stroke-opacity draw the same without a layer.
+const leafOpacity = (svg: string) => svg.replace(/<(rect|circle|ellipse|path|line|polygon|polyline|text)\b([^>]*?)\sopacity="([^"]*)"([^>]*)>/g,
+    (all, tag, a, o, b) => /fill-opacity|stroke-opacity/.test(a + b) ? all : `<${tag}${a} fill-opacity="${o}" stroke-opacity="${o}"${b}>`);
 self.onmessage = (e: MessageEvent) => {
     const m = e.data;
     if (m.init) { fonts = m.fonts; width = m.width; family = m.family; return; }
     try {
-        const img = new Resvg(m.svg, { fitTo: { mode: "width", value: width }, font: { loadSystemFonts: false, fontFiles: fonts, defaultFontFamily: family, sansSerifFamily: family } }).render();
+        const img = new Resvg(leafOpacity(m.svg), { fitTo: { mode: "width", value: width }, font: { loadSystemFonts: false, fontFiles: fonts, defaultFontFamily: family, sansSerifFamily: family } }).render();
         const px = toI420(img.pixels, img.width, img.height);
         self.postMessage({ n: m.n, px, w: img.width, h: img.height }, [px.buffer]);
     } catch (err: any) {

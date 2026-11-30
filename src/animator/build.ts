@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 /**
@@ -9,6 +11,7 @@ import { dirname, join } from "node:path";
  * other request. With `record: true` the page does not run by itself: the recorder steps its clock frame by frame.
  * Build errors come back in `error` and the page shows them instead of the scene.
  * @param opts.scene Scene name or path to a `.anime.ts` file.
+ * @param opts.bare Live page without hint and full-screen button, stage filling the frame. @default false
  * @param opts.record Page for the video recorder: fixed 960×540 stage, no title, clock stepped from outside. @default false
  */
 export default async function (ctx: Context, _session: Session | null, opts: {
@@ -16,6 +19,8 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     scene: string;
     /** Page for the video recorder: fixed 960×540 stage, no chrome, clock stepped from outside. @default false */
     record?: boolean;
+    /** Live page without the hint line and full-screen button, stage filling the frame (tiles). @default false */
+    bare?: boolean;
 }): Promise<{ html: string; title: string; path: string; error?: string }> {
     const f = ctx.fns.animator.file({ scene: opts.scene });
     const engine = join(f.toons, "engine/index.ts");
@@ -43,7 +48,9 @@ export default async function (ctx: Context, _session: Session | null, opts: {
         : `html,body{margin:0;height:100%;background:#f4f5fb;font:14px -apple-system,"Segoe UI",sans-serif}
 body{display:flex;flex-direction:column;align-items:center;justify-content:center}
 svg#stage{width:min(100vw - 24px,(100vh - 40px)*16/9);height:auto;aspect-ratio:16/9;border-radius:10px;box-shadow:0 2px 12px #0002;background:#e6f0f1;cursor:pointer}
-#hint{color:#7a7f9c;margin:6px;font-size:12px}`;
+#hint{color:#7a7f9c;margin:6px;font-size:12px}
+#fs{position:fixed;top:8px;right:8px;border:0;border-radius:6px;background:#0005;color:#fff;font-size:16px;width:32px;height:32px;cursor:pointer;opacity:.5}#fs:hover{opacity:1}
+:fullscreen body,body:fullscreen{background:#000}:fullscreen svg#stage{width:min(100vw,100vh*16/9);border-radius:0;box-shadow:none}:fullscreen #hint{display:none}${opts.bare ? `body{background:transparent}#hint,#fs{display:none}svg#stage{width:100vw;height:100vh;border-radius:0;box-shadow:none}` : ""}`;
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(title)}</title>
 <style>${css}
 svg#stage{font-family:-apple-system,"Segoe UI",sans-serif}
@@ -51,8 +58,14 @@ svg#stage{font-family:-apple-system,"Segoe UI",sans-serif}
 </head><body${opts.record ? " data-record" : ""}>
 <pre id="error"${error ? "" : " hidden"}>${error ? esc(error) : ""}</pre>
 <svg id="stage" xmlns="http://www.w3.org/2000/svg"></svg>
-${opts.record ? "" : `<div id="hint">click the stage to restart</div>`}
+${opts.record ? "" : `<div id="hint">click the stage to restart · F or ⛶ for full screen</div><button id="fs" title="Full screen (F)">⛶</button>`}
+<script>window.__animatorSounds=${JSON.stringify(soundIndex()).replace(/</g, "\\u003c")};${opts.record ? "" : `window.__animatorSoundUrl="/animator/sound?id=";`}</script>
 ${js ? `<script>${js.replace(/<\/script/gi, "<\\/script")}</script>` : ""}
 </body></html>`;
     return { html, title, path: f.path, ...(error ? { error } : {}) };
+}
+
+// id → seconds of the cached sound clips (written by animator.sounds); scenes time spoken lines by it
+function soundIndex(): Record<string, number> {
+    try { return JSON.parse(readFileSync(join(homedir(), ".hyper/cache/animator/sounds/index.json"), "utf8")); } catch { return {}; }
 }

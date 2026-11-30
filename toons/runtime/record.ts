@@ -2,15 +2,18 @@ export {};
 // Video recorder. Headless Chrome only runs the scene: it steps the clock one frame at a time.
 // fast (default): each frame's SVG markup goes to a pool of resvg workers, raw pixels go to ffmpeg (VideoToolbox on a Mac).
 // chrome: Chrome screenshots every frame — slow, but pixel-exact for anything resvg cannot draw.
-// bun record.ts <page.html> <out.mp4> [fps=30] [scale=2] [maxSeconds=600] [fast|chrome]
+// cues: no video — runs the scene on big steps and prints its sound cues as JSON (what animator.sounds must prepare).
+// With a sounds dir, the cues' clips (<dir>/<id>.wav|mp3) are mixed into the MP4 at their clock times.
+// bun record.ts <page.html> <out.mp4> [fps=30] [scale=2] [maxSeconds=600] [fast|chrome|cues] [soundsDir]
 import { cpus } from "node:os";
-import { existsSync } from "node:fs";
+import { existsSync, renameSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
-const [page, out, fpsArg, scaleArg, maxArg, modeArg] = process.argv.slice(2);
+const [page, outArg, fpsArg, scaleArg, maxArg, modeArg, soundsDir] = process.argv.slice(2);
+const out = outArg!;
 if (!page || !out) { console.error("usage: bun record.ts <page.html> <out.mp4> [fps] [scale] [maxSeconds] [fast|chrome]"); process.exit(2); }
 const fps = Number(fpsArg ?? 30), scale = Number(scaleArg ?? 2), maxSeconds = Number(maxArg ?? 600);
-const mode = modeArg === "chrome" ? "chrome" : "fast";
+const mode = modeArg === "chrome" ? "chrome" : modeArg === "cues" ? "cues" : "fast";
 const W = Math.round(960 * scale), H = Math.round(540 * scale);
 const t0 = performance.now();
 
@@ -45,13 +48,23 @@ for (let i = 0; i < 100 && !(await evaluate("!!window.animator")); i++) await Bu
 const err0 = await evaluate("window.animator && window.animator.error");
 if (err0 || !(await evaluate("!!window.animator"))) { console.error("scene failed: " + (err0 ?? errors.join("\n") ?? "no player")); process.exit(1); }
 
+if (mode === "cues") {
+    const r = await evaluate(`(async () => { let done = window.animator.done, n = 0;
+      while (!done && n++ < ${Math.round(maxSeconds * 10)}) { done = await window.animator.step(100); if (window.animator.error) break; }
+      return { done, err: window.animator.error, cues: window.animator.cues() }; })()`);
+    ws.close(); cleanup();
+    console.log(JSON.stringify({ finished: r?.done ?? false, cues: r?.cues ?? [], errors: r?.err ? [r.err] : errors }));
+    process.exit(r?.err ? 1 : 0);
+}
+
 // ---- ffmpeg ----
 const hasVT = process.platform === "darwin" && (await new Response(Bun.spawn(["ffmpeg", "-hide_banner", "-encoders"], { stdout: "pipe", stderr: "ignore" }).stdout).text()).includes("h264_videotoolbox");
 const codec = hasVT ? ["-c:v", "h264_videotoolbox", "-b:v", `${Math.round(6 * scale * scale)}M`, "-allow_sw", "1"] : ["-c:v", "libx264", "-crf", "18", "-preset", "veryfast"];
 const input = mode === "fast"
     ? ["-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", `${W}x${H}`, "-framerate", String(fps), "-i", "-"]
     : ["-f", "image2pipe", "-framerate", String(fps), "-i", "-"];
-const ff = Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", ...input, ...codec, "-pix_fmt", "yuv420p", "-movflags", "+faststart", out], { stdin: "pipe", stderr: "inherit" });
+const videoOut = soundsDir ? out.replace(/\.mp4$/, ".video.mp4") : out;
+const ff = Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", ...input, ...codec, "-pix_fmt", "yuv420p", "-movflags", "+faststart", videoOut], { stdin: "pipe", stderr: "inherit" });
 
 // ---- rasterizer pool (fast mode) ----
 const fontCandidates = ["/System/Library/Fonts/Helvetica.ttc", "/System/Library/Fonts/HelveticaNeue.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf"];
@@ -115,8 +128,28 @@ while (n < fps * maxSeconds) {
     const err = done ? null : await evaluate("window.animator.error");
     if (err) { errors.push(err); break; }
 }
+const cues: { at: number; id: string; volume?: number }[] = soundsDir ? ((await evaluate("window.animator.cues()")) ?? []) : [];
 ws.close(); cleanup();
 if (mode === "fast") { await waitFor(() => inflight === 0); await piping; workers.forEach(w => w.terminate()); if (rasterError) errors.push("resvg: " + rasterError); }
-await ff.stdin.end(); const code = await ff.exited;
-console.log(JSON.stringify({ out, mode, frames: n, seconds: +(n / fps).toFixed(2), finished: done, wallSeconds: +((performance.now() - t0) / 1000).toFixed(1), workers: nWorkers, encoder: hasVT ? "videotoolbox" : "libx264", ffmpeg: code, errors }));
+await ff.stdin.end(); let code = await ff.exited;
+
+// ---- sound track: every cue's clip delayed to its clock time, mixed, cut to the video length ----
+let mixed = 0; const missing: string[] = [];
+if (soundsDir && code === 0) {
+    const clips = cues.map(c => ({ c, f: ["wav", "mp3"].map(e => join(soundsDir, `${c.id}.${e}`)).find(existsSync) }));
+    for (const x of clips) if (!x.f) missing.push(x.c.id);
+    const have = clips.filter(x => x.f);
+    if (!have.length) renameSync(videoOut, out);
+    else {
+        const inputs = have.flatMap(x => ["-i", x.f!]);
+        const chains = have.map((x, i) => `[${i + 1}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.max(0, Math.round(x.c.at))}:all=1,volume=${x.c.volume ?? 1}[a${i}]`);
+        const filter = `${chains.join(";")};${have.map((_, i) => `[a${i}]`).join("")}amix=inputs=${have.length}:normalize=0:duration=longest,alimiter=limit=0.95,apad[a]`;
+        const mux = Bun.spawn(["ffmpeg", "-y", "-loglevel", "error", "-i", videoOut, ...inputs, "-filter_complex", filter, "-map", "0:v", "-map", "[a]",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", out], { stderr: "inherit" });
+        code = await mux.exited;
+        if (code === 0) { unlinkSync(videoOut); mixed = have.length; }
+        else errors.push("ffmpeg: sound mix failed");
+    }
+}
+console.log(JSON.stringify({ out, mode, frames: n, sounds: mixed, ...(missing.length ? { missingSounds: missing.length } : {}), seconds: +(n / fps).toFixed(2), finished: done, wallSeconds: +((performance.now() - t0) / 1000).toFixed(1), workers: nWorkers, encoder: hasVT ? "videotoolbox" : "libx264", ffmpeg: code, errors }));
 process.exit(code || (errors.length ? 1 : 0));
