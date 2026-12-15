@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -48,9 +48,18 @@ export default async function (ctx: Context, _session: Session | null, opts: {
                 try {
                     if (c.kind === "voice") {
                         const out = join(dir, `${c.id}.wav`);
-                        // Gemini 3.x speaks any style prefix aloud ("Say …:" included); director's notes are followed, not read
+                        // style goes to tts.gemini as speech_metadata (Interactions API), never into the spoken text
                         const how = c.style ? String(c.style).trim() : "";
-                        await ctx.fns.tts.gemini({ text: how ? `### DIRECTOR'S NOTES\nStyle: ${how}.\n\n### TRANSCRIPT\n${c.text}` : c.text, voice: c.voice, out, strip: false });
+                        // the model can still add or drop words: check each clip with local Whisper
+                        // (when installed) and regenerate up to 3 times, keeping the cleanest take
+                        let best = Infinity;
+                        for (let attempt = 0; attempt < 3; attempt++) {
+                            const tmp = join(dir, `${c.id}.try${attempt}.wav`);
+                            await ctx.fns.tts.gemini({ text: c.text, ...(how ? { style: how } : {}), voice: c.voice, out: tmp, strip: false });
+                            const extra = await extraWords(ctx, tmp, c.text);
+                            if (extra < best) { best = extra; renameSync(tmp, out); } else unlinkSync(tmp);
+                            if (best <= 2) break;
+                        }
                     } else {
                         const out = join(dir, `${c.id}.mp3`);
                         await ctx.fns.elevenlabs.sfx({ prompt: c.prompt, out, ...(c.seconds ? { seconds: c.seconds } : {}) });
@@ -64,6 +73,19 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     for (const c of uniq.values()) seconds += index[c.id] ?? 0;
     const items = opts.list ? [...uniq.values()].map(c => ({ id: c.id, at: c.at, kind: c.kind, text: c.text, voice: c.voice, style: c.style, prompt: c.prompt, cached: have(c.id), seconds: index[c.id] ?? null })) : undefined;
     return { dir, cues: res.cues.length, cached: uniq.size - todo.length, generated, failed, seconds: +seconds.toFixed(1), ...(items ? { items } : {}) };
+}
+
+// mismatch between the clip and the line: extra words heard + long words missing (0 when Whisper is unavailable)
+async function extraWords(ctx: Context, path: string, line: string): Promise<number> {
+    const norm = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N} ]/gu, " ").split(/\s+/).filter(Boolean);
+    try {
+        const t: any = await (ctx.fns as any).whisper.transcribe({ path });
+        const want = new Set(norm(line)), got = norm(String(t?.text ?? ""));
+        const heard = new Set(got);
+        const extra = got.filter(w => !want.has(w)).length;
+        const missing = norm(line).filter(w => w.length > 3 && !heard.has(w)).length;
+        return extra + missing + (got.length > norm(line).length * 1.4 ? 99 : 0);
+    } catch { return 0; }
 }
 
 const soundsDir = () => { const d = join(homedir(), ".hyper/cache/animator/sounds"); mkdirSync(d, { recursive: true }); return d; };

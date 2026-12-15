@@ -34,8 +34,7 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const cache = join(dir, `v-${key}.wav`);
     const cached = existsSync(cache);
     if (!cached) {
-        const prompt = style ? `### DIRECTOR'S NOTES\nStyle: ${style}.\n\n### TRANSCRIPT\n${text}` : text;
-        await ctx.fns.tts.gemini({ text: prompt, voice, out: cache, strip: false } as any);
+        await ctx.fns.tts.gemini({ text, ...(style ? { style } : {}), voice, out: cache, strip: false });
     }
     if (!opts.out) return { path: cache, cached };
     mkdirSync(dirname(opts.out), { recursive: true });

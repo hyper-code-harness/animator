@@ -67,10 +67,26 @@ Imports: `animator` (engine), `animator/heroes/*`, `animator/sets/*`, `animator/
   `lower()`, `raiseArm()`, `startTyping(x, y)` / `stopTyping()`, `take(prop)` / `put(x, y)`, `setMood("smile"|"sad"|"flat"|"open")`,
   `turn(1|-1)`, `lookAt(other)`, `kick(ms)` (resolves at contact), `jump(height, ms)`, `dive(x, ms)` / `getUp()`,
   `layer(name)` (move to another stage layer), `bounds()`, `face()` (rect for a close-up), `x`, `facing`, `lift`.
-- Look: `skin, hair, hairStyle ("short"|"bun"|"long"|"cowlick"|"none"), shirt, pants, stockings, coat, dress,
-  glasses, tie, blush, bandage, print, scale`.
+- Look: `skin, hair, hairStyle ("short"|"bun"|"long"|"cowlick"|"braids"|"none"), shirt, pants, stockings, coat, dress,
+  gown, glasses, tie, blush, bandage, print, scale`; `shoes` (colour; with `gown` the hem is raised so they show);
+  doll features: `hairMix` (strand colours for braids), `ribbon`, `buttonEyes` (no blinking, no brows), `arms` (arm
+  colour, short sleeve cap), `skirt` + `plaid`, `bow`, `bracelet`.
 - Primitives: `el(tag, attrs, parent)`, `text(parent, str, { x, y, size, maxChars, anchor })`, `tween(obj, to, ms, ease)`,
   `wait(ms)`, `rnd(a, b)` (seeded), `ease.{linear, inOut, out, backOut}`, `new Prop(st, g => draw(g), { x, y, layer })`.
+
+## Projects and heroes
+
+A film is a folder, e.g. `~/cartoons/<name>/`: scenes (`*.anime.ts`), `common.ts`, `script.md`, `casting.md`,
+`sets/`, `props/`, `heroes/` (one file per hero: a comment line who it is, the look, a voice), `out/*.mp4`.
+
+- `animator.heroes({ project })` (@view) — tile catalogue of the project's heroes, each tile the hero idling;
+  a click opens the hero page.
+- `animator.hero({ project, name, move? })` (@view) — one hero: move buttons, stage, colours, its spoken lines
+  with audio, prev/next, code.
+- `animator.heroScene({ project, focus?, move? })` — writes a cached line-up or single-hero scene; moves: idle,
+  moods, walk, wave, talk, jump, reach, turn (`move` needs `focus`). `animator.heroLines({ project, name })` —
+  the hero's voice cues from the scenes.
+- `/animator/play?bare&scene=…` — the player without chrome, for iframes.
 
 ## Music and voice
 
@@ -79,6 +95,9 @@ Imports: `animator` (engine), `animator/heroes/*`, `animator/sets/*`, `animator/
   piece = several seeds joined. Cached by inputs.
 - `animator.voice({ text, voice?, style?, out? })` — one spoken line with Gemini TTS (`secret://tts/gemini_api_key`),
   to audition a hero's voice; any language; `style` is a prose delivery note. Cached by content.
+- `style` is passed to `tts.gemini` separately, never mixed into the text: Gemini 3.x reads any prefix aloud
+  (director's-notes headers included). Scene voice cues are checked with local Whisper when it is installed and
+  regenerated up to 3 times; the cleanest take is kept. Still listen to the key lines.
 
 ## Rules
 
@@ -88,4 +107,6 @@ Imports: `animator` (engine), `animator/heroes/*`, `animator/sets/*`, `animator/
 - Things that run "in the background" while the script goes on: start without `await` (`kid.reachTo(...)`), or
   `Promise.all`.
 - A new hero is a file in `heroes/` with one comment line saying who it is; a new set — a function in `sets/`.
+- resvg (the video renderer) panics on `opacity` set on a group in some cases; put opacity on shapes when a render
+  crashes.
 - Scenes execute as code in the browser page; read a `.anime.ts` you did not write before playing it.
