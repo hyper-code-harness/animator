@@ -30,6 +30,30 @@ toons/
 4. Video: `animator.render({ scene, out? })` — a background job, default `~/Downloads/<scene>.mp4`, 1920×1080 30 fps.
    It reports back when done; do not poll. Needs Google Chrome and ffmpeg.
 
+## Directing: decide before you draw
+
+For anything longer than a gag, plan the scene first. The method follows Sergey Neurograf's videos
+(https://youtube.com/@blablaproai), retold from subtitles and adapted to this plugin.
+
+1. **Meaning.** What the scene is about, what changes in it, what the viewer understands, feels and leaves with.
+   The story in four lines: situation, conflict, change, ending. Nothing changes = no scene yet.
+2. **Point of view.** Whose experience leads, and when the viewer learns the main thing: with the hero (they solve
+   it together) or before the hero (fear for the hero).
+3. **References.** Heroes, places, props, light. Give each sample a role: what to take, what to ignore.
+4. **Shots.** Write `<scene>.plan.json` next to `<scene>.anime.ts` (type `animator.ScenePlan`, example
+   `toons/scenes/checkup.plan.json`). One shot = one clear change with a start and an end. Wide shows the place,
+   medium the hero, close the feeling, detail the thing that matters. For each important line choose: the speaker or
+   the one it hurts. Leave silent reactions and pauses.
+5. **Agree.** `animator.plan({ scene })` checks the plan; `canvas.show({ args: { fn: "animator.planPage", params: { scene } } })`
+   shows it. Agree on the plan with the person before writing code.
+6. **Draft in motion.** Write the scene from the plan, one comment per shot; `st.shot(...)` cuts between sizes.
+   For real depth or a flying camera build a rough scene with the `blender` plugin.
+7. **Takes.** Watch the draft as a viewer: is the action clear, do heroes stay the same, does each cut keep place,
+   direction and pace? Before a hit shots get closer and shorter; after it, a pause.
+8. **Video model (optional, paid).** `animator.planPrompt({ scene, shots? })` writes the prompt; the rendered draft can
+   go along as the motion sample. It sends nothing. Ask before paying; expect several takes, keep the best seconds,
+   add music in the edit.
+
 ## A scene
 
 ```ts
@@ -61,7 +85,8 @@ Imports: `animator` (engine), `animator/heroes/*`, `animator/sets/*`, `animator/
 
 - Stage `st`: `W×H` 960×540, `floor` 470 (feet y). `st.layer.{back, behind, furniture, front, props, over, hud}` —
   a hero on `behind` stands behind `furniture`. `zoomTo(target, ms=1400, pad=30)` — a rect, anything with
-  `bounds()`, or an array; `wide(ms)`; `caption(text?)` — narrator line, empty hides it.
+  `bounds()`, or an array; `wide(ms)`; `shot(target, "wide"|"full"|"medium"|"close"|"detail", { at?: "left"|"center"|"right", ms? })` — a film
+  shot, a cut by default, a camera move with `ms`; `caption(text?)` — narrator line, empty hides it.
 - Hero factory: `Doctor(st, x, { ...lookOverrides, layer? })` → Person.
 - Person: `walkTo(x, speed?)`, `say(text, ms?)` (bubble readable at any zoom), `wave(ms)`, `reachTo(x, y, ms)`,
   `lower()`, `raiseArm()`, `startTyping(x, y)` / `stopTyping()`, `take(prop)` / `put(x, y)`, `setMood("smile"|"sad"|"flat"|"open")`,

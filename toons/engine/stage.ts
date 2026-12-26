@@ -3,6 +3,7 @@ import { clock, el, sound, text, tween, union, type Rect } from "./core";
 
 export type Layer = "back" | "behind" | "furniture" | "front" | "props" | "over" | "hud";
 export interface Actor { update?(dt: number): void; bounds?(): Rect }
+export type ShotSize = "wide" | "full" | "medium" | "close" | "detail";
 export type Target = Rect | Actor | (Rect | Actor)[];
 
 export class Stage {
@@ -51,6 +52,24 @@ export class Stage {
         let w = r.w + pad * 2, h = r.h + pad * 2;
         if (w / h > this.W / this.H) h = (w * this.H) / this.W; else w = (h * this.W) / this.H;
         return tween(this.cam, { x: r.x + r.w / 2 - w / 2, y: r.y + r.h / 2 - h / 2, w, h }, ms);
+    }
+    // a film shot: how much of the target is seen and where it stands in the frame; ms = 0 is a cut, more is a camera move
+    shot(target: Actor | Rect, size: ShotSize = "medium", { at = "center", ms = 0 }: { at?: "left" | "center" | "right"; ms?: number } = {}) {
+        const t = target as any;
+        const body: Rect = typeof t.bounds === "function" ? t.bounds() : t;
+        const face: Rect = typeof t.face === "function" ? t.face() : body;
+        const box = { wide: { x: 0, y: 0, w: this.W, h: this.H },
+            full: { ...body, y: body.y - body.h * 0.3, h: body.h * 1.4 },
+            medium: { ...body, y: body.y - body.h * 0.3, h: body.h * 0.95 },
+            close: { ...face, y: face.y - face.h * 0.5, h: face.h * 2.1 },
+            detail: { ...body, y: body.y - body.h * 0.15, h: body.h * 1.3 } }[size];
+        const h = Math.min(this.H, Math.max(box.h, size === "detail" ? (box.w * 1.3 * this.H) / this.W : 0)), w = (h * this.W) / this.H;
+        const third = at === "left" ? w / 6 : at === "right" ? -w / 6 : 0;
+        const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), Math.max(0, max));
+        const to = { x: clamp(box.x + box.w / 2 - w / 2 + third, this.W - w), y: clamp(box.y, this.H - h), w, h };
+        if (ms > 0) return tween(this.cam, to, ms);
+        Object.assign(this.cam, to);
+        return Promise.resolve();
     }
     wide(ms = 1400) { return this.zoomTo({ x: 0, y: 0, w: this.W, h: this.H }, ms, 0); }
     // narrator caption at the bottom of the frame, in screen coordinates

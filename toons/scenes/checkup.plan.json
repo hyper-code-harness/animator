@@ -1,0 +1,24 @@
+{
+  "title": "It won't hurt",
+  "about": "A boy finds out that the doctor is more afraid than he is.",
+  "story": {
+    "situation": "The boy comes to have his arm looked at.",
+    "conflict": "The doctor promises it will not hurt, but his voice gives him away.",
+    "change": "The boy sees the doctor's fear and stops being the frightened one.",
+    "ending": "The boy comforts the doctor."
+  },
+  "viewer": { "understands": "The doctor is new and scared.", "feels": "Worry for the boy, then warmth.", "leavesWith": "Being brave is catching." },
+  "pov": "the boy",
+  "reveal": "The viewer learns about the doctor's fear together with the boy.",
+  "constants": ["morning light in a small clinic", "the boy is on the left, the doctor on the right", "two people only"],
+  "shots": [
+    { "id": "1", "size": "wide", "on": "the clinic", "action": "The boy walks in", "start": "the doctor stands alone", "end": "the boy stands before him", "seconds": 4.5, "why": "Shows the place and the distance between them." },
+    { "id": "2", "size": "medium", "on": "the doctor", "action": "He promises too quickly", "start": "he smiles", "end": "the smile is held too long", "seconds": 2.5, "at": "right", "speaker": "the doctor", "line": "It won't hurt. At all." },
+    { "id": "3", "size": "close", "on": "the boy", "action": "He listens and stops believing", "start": "his mouth is flat", "end": "he looks sad", "seconds": 3, "at": "left", "speaker": "the doctor", "line": "I have done this… once.", "why": "The line matters because of who hears it." },
+    { "id": "4", "size": "close", "on": "the doctor", "action": "His smile goes, nobody speaks", "start": "he smiles", "end": "he looks sad", "seconds": 2, "at": "right", "why": "The boy sees it at the same moment as we do." },
+    { "id": "5", "size": "medium", "on": "the boy", "action": "He decides to be the brave one", "start": "he looks sad", "end": "he smiles", "seconds": 3, "at": "left", "speaker": "the boy", "line": "First time? I'll help you." },
+    { "id": "6", "size": "wide", "on": "the clinic", "action": "The boy holds out his arm, the doctor breathes out", "start": "they stand apart", "end": "the arm is held out, both smile", "seconds": 4, "camera": "slow pull back" }
+  ],
+  "bans": ["other people", "blood"],
+  "finalFrame": "Wide shot: the boy holds out his arm, both smile."
+}
