@@ -118,6 +118,8 @@ A film is a folder, e.g. `~/cartoons/<name>/`: scenes (`*.anime.ts`), `common.ts
 - `animator.music({ prompt, negativePrompt?, seed?, out? })` — instrumental track (~30 s, 48 kHz WAV) from Google
   Lyria via the Nano Banana service account. English prompt: genre, instruments, mood, tempo. No singing. Longer
   piece = several seeds joined. Cached by inputs.
+- `animator.beat({ file })`: tempo of a track and the time of its first beat; beat n falls at `first + n * beat` seconds. It may
+  land on the off-beat or on a doubled tempo: check by ear, see `others` and `drift`.
 - `animator.voice({ text, voice?, style?, out? })` — one spoken line with Gemini TTS (`secret://tts/gemini_api_key`),
   to audition a hero's voice; any language; `style` is a prose delivery note. Cached by content.
 - `style` is passed to `tts.gemini` separately, never mixed into the text: Gemini 3.x reads any prefix aloud

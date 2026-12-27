@@ -5,6 +5,7 @@ import build from "./build";
 import plan from "./plan";
 import planPrompt from "./planPrompt";
 import planPage from "./planPage";
+import beat from "./beat";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,5 +61,18 @@ test("the check names missing decisions and flat habits", async () => {
         expect(r.warnings.join("\n")).toMatch(/third medium[\s\S]*no wide[\s\S]*always on the speaker[\s\S]*every shot has a line[\s\S]*no close-up/);
         expect(planPrompt(ctx, null, { scene })).rejects.toThrow("fix the plan first");
         expect(await planPage(ctx, null, { scene })).not.toContain("<b>A");
+    } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test.skipIf(!Bun.which("ffmpeg"))("beat finds the tempo and the first beat of a click track", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "beat-")), rate = 11025, n = rate * 20, wav = new DataView(new ArrayBuffer(44 + n * 2));
+    try {
+        [0x52494646, 0x57415645, 0x666d7420, 0x64617461].forEach((v, i) => wav.setUint32([0, 8, 12, 36][i]!, v));
+        wav.setUint32(4, 36 + n * 2, true); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true); wav.setUint32(28, rate * 2, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); wav.setUint32(40, n * 2, true);
+        for (let t = 0.2; t < 19.8; t += 0.6) for (let i = 0; i < 800; i++) wav.setInt16(44 + (Math.round(t * rate) + i) * 2, 20000 * Math.exp(-i / 150) * Math.sin(i * 0.5), true);
+        const file = join(dir, "clicks.wav"); await Bun.write(file, wav.buffer);
+        const r = await beat(ctx, null, { file });
+        expect(Math.abs(r.bpm - 100)).toBeLessThan(0.3); expect(Math.abs(r.first - 0.2)).toBeLessThan(0.03); expect(r.drift).toBeLessThan(0.05);
+        await expect(beat(ctx, null, { file, min: 10 })).rejects.toThrow("30");
     } finally { await rm(dir, { recursive: true, force: true }); }
 });
